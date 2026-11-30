@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6] - 2026-11-30
+### Fixed
+- **The node route answers JSON again on DSH 0.2.3 and later.** The web server gained an
+  authorization policy for registered routes, and its default is `required`: a request without a
+  DSH session is now refused with a bare `401 unauthorized` before the route handler runs. A node
+  has no session and never will — it arrives with a Bearer token of its own, which this plugin
+  checks on every request — so both the API prefix and the presence WebSocket upgrade are
+  registered with `auth: 'anonymous'`. Without it every node was stuck reconnecting to a route
+  that could not read the token it was carrying. Older hosts ignore the field.
+
 ## [0.4.5] - 2026-11-22
 ### Fixed
 - **A waiting caller is no longer lost when the event loop empties.** The timeout timer of a

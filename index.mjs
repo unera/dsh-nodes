@@ -175,9 +175,12 @@ export function apply (ctx, config) {
     disposers.push(dispose)
   }
   ctx.effect(() => {
-    register({ kind: 'prefix', path: config.routePrefix, handler: (req, res) => server.handle(req, res) })
+    // A node carries a Bearer token and has no DSH session: the web server's
+    // default `required` admission would answer 401 before the node token is
+    // ever read. The route below authenticates every request itself.
+    register({ kind: 'prefix', path: config.routePrefix, auth: 'anonymous', handler: (req, res) => server.handle(req, res) })
     if (presence) {
-      const disposeUpgrade = ctx.webServer.registerUpgrade({ path: presence.path, handler: presence.upgrade })
+      const disposeUpgrade = ctx.webServer.registerUpgrade({ path: presence.path, auth: 'anonymous', handler: presence.upgrade })
       disposers.push(disposeUpgrade)
     }
     return () => {
@@ -381,4 +384,3 @@ function mountAdminRoutes ({ ctx, config, getDeps }) {
     mount(connCtx?.connection ?? connCtx?.get?.('connection') ?? null)
   })
 }
-
