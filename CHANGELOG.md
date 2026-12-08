@@ -5,6 +5,33 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.7] - 2026-12-08
+### Added
+- **A question about wider access can be asked on another device.** `approver: dialog` plus the
+  new node field `approverNode` send the `#INTERNAL.APPROVE` question to that device (a phone in a
+  pocket) instead of the machine that runs the command. The address is the owner's decision and is
+  set in the panel: a client announcing itself never changes it. If the device is offline when the
+  question is due, the call fails with `sandbox_denied` at once instead of waiting for it to
+  appear.
+- **`nodes_call.approveTimeout`** — how many seconds to wait for the human (0 means "until the
+  call is cancelled", the ceiling is `approvalTtlSeconds`). Short values are what makes the
+  question debuggable: a missed question no longer holds the call overnight.
+- **`announce` answers `node`** — the node's own id. A device uses it to tell a question about
+  itself from a question about another machine.
+- **`args.for = {node, name}`** in `#INTERNAL.APPROVE` — whose permission is being asked. The
+  name is the one a person uses (`node.name`), not a stale alias.
+- **`outcome` in the answer** — `allow`, `deny`, `closed`, `timeout`, `cancelled`, `failed`. Old
+  clients that send only `approved` keep working; the difference between "said no" and "did not
+  answer" is then simply not invented.
+
+### Changed
+- The refusal text has one shape: what was asked (node, mode, ceiling, start mode) and what the
+  person did — refused, closed the window, did not answer in N seconds, or there was nobody to
+  ask.
+- The question's TTL is the wait itself: a dialog on a phone never outlives the interest in it.
+- Cancelling the call cancels the question in the queue that holds it, not in the queue of the
+  node that runs the command.
+
 ## [0.4.6] - 2026-11-30
 ### Fixed
 - **The node route answers JSON again on DSH 0.2.3 and later.** The web server gained an

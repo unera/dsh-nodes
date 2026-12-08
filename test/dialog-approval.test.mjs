@@ -1,0 +1,290 @@
+/**
+ * The `approver: dialog` channel: a question about wider access asked on ANOTHER device.
+ *
+ * These tests are the reason the channel may be released at all. It is a path that hands out
+ * permissions, so "it works on my phone" is not an argument: the routing (which node's queue
+ * holds the question), the ceiling, the offline address, the wait limit and every outcome the
+ * device can report are checked here as facts.
+ */
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+
+import { Store } from '../lib/db.mjs'
+import { Queue } from '../lib/queue.mjs'
+import { createTools } from '../lib/tools.mjs'
+import { createNodesServer } from '../lib/server.mjs'
+import { handleAdmin } from '../lib/admin-api.mjs'
+
+const CONFIG = {
+  routePrefix: '/dsh-nodes',
+  aliveTimeoutSeconds: 60,
+  maxPendingEnroll: 50,
+  maxBodyBytes: 65536,
+  approvalTtlSeconds: 600,
+  approvalWaitSeconds: 600,
+}
+
+let dir
+let store
+let queue
+let server
+let base
+
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'dsh-nodes-dialog-'))
+  store = new Store(join(dir, 'nodes.sqlite'))
+  const epoch = store.bumpEpoch()
+  queue = new Queue({ epoch, defaultTimeout: 5, maxBatch: 5, maxQueue: 100, commandTtl: 300 })
+  const handler = createNodesServer({ store, queue, config: CONFIG, adminToken: 'test-admin-token' })
+  server = createServer((req, res) => handler.handle(req, res))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  base = `http://127.0.0.1:${server.address().port}/dsh-nodes`
+})
+
+after(() => {
+  server?.close()
+  store?.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function admin (path, options = {}) {
+  const method = options.method ?? 'GET'
+  const body = options.body ? JSON.parse(options.body) : {}
+  return handleAdmin({ store, queue, config: CONFIG, prefix: '/dsh-nodes', origin: 'https://example' }, method, path, body)
+}
+
+let created = 0
+/** A node with one `bash` API; `online: false` leaves it never seen, which is exactly offline. */
+async function makeNode (name, { online = true } = {}) {
+  created += 1
+  const answer = await admin('/nodes', { method: 'POST', body: JSON.stringify({ name: `${name}-${created}` }) })
+  const id = answer.body.node.id
+  const token = answer.body.token
+  const announced = store.announce(id, [
+    { name: 'bash', version: '9', methods: [{ method: 'exec', args: { type: 'object' } }] },
+  ])
+  if (online) store.touch(id)
+  return { id, token, api: announced.apis[0], name: store.node(id).name }
+}
+
+function tools () {
+  return createTools({
+    store,
+    queue,
+    config: CONFIG,
+    epoch: queue.epoch,
+    sandboxFor: () => ({ mode: 'workspace-write' }),
+  })
+}
+
+function call () {
+  return tools().find((tool) => tool.name === 'nodes_call')
+}
+
+/** Take whatever the node has been issued, waiting a little: issuing is asynchronous. */
+async function takeCommand (nodeId) {
+  for (let i = 0; i < 200; i++) {
+    const taken = queue.take(nodeId, { limit: 5 })
+    if (taken.commands.length) return taken.commands
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return []
+}
+
+/** The device answers a command the way a client does: one result, one verdict. */
+async function answer (token, seq, payload) {
+  const body = payload === null
+    ? { ok: false, code: 'approve_failed', message: 'инструмент апрува не сработал' }
+    : { ok: true, results: [{ type: 'text', text: JSON.stringify(payload) }] }
+  return fetch(`${base}/v1/commands/${seq}/result`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+/** A worker whose questions go to `approver`, asking for `full` from a `rw` start. */
+async function dialogPair ({ onlineApprover = true } = {}) {
+  const worker = await makeNode('worker', {})
+  const approver = await makeNode('phone', { online: onlineApprover })
+  store.updateNode(worker.id, {
+    base: 'rw',
+    access: 'danger-full-access',
+    approver: 'dialog',
+    approver_node: approver.id,
+    allow_escalation: 1,
+  })
+  return { worker, approver }
+}
+
+test('the question goes to the approver device, with args.for naming the requester', async () => {
+  const { worker, approver } = await dialogPair()
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+
+  const asked = await takeCommand(approver.id)
+  assert.equal(asked.length, 1, 'вопрос должен уйти на устройство-апрувер')
+  assert.equal(asked[0].method, '#INTERNAL.APPROVE')
+  assert.equal(asked[0].api, -1, 'вопрос — служебная команда, а не метод API')
+  assert.equal(asked[0].args.for.node, worker.id, 'в args.for — id того, кто просит')
+  assert.equal(asked[0].args.for.name, worker.name, 'и его имя, которым его зовёт человек')
+  assert.deepEqual(queue.take(worker.id, { limit: 5 }).commands, [], 'у исполнителя вопроса быть не должно')
+
+  // consent: the same command comes back to the worker, marked as approved
+  await answer(approver.token, asked[0].seq, { approved: true, outcome: 'allow' })
+  const exec = await takeCommand(worker.id)
+  assert.equal(exec.length, 1, 'после согласия команда уходит исполнителю')
+  assert.equal(exec[0].approved, asked[0].args.id, 'повтор помечен тем же согласием')
+  assert.equal(exec[0].sandbox.mode, 'full', 'режим в конверте — короткое имя')
+  await answer(worker.token, exec[0].seq, { code: 0 })
+
+  const outcome = await running
+  assert.equal(outcome.status, 'ok', 'модель получает результат исполненной команды')
+})
+
+test('an offline approver device is a refusal at once, with nothing queued', async () => {
+  const { worker, approver } = await dialogPair({ onlineApprover: false })
+  const outcome = await call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+  }, {})
+
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /offline/)
+  assert.deepEqual(queue.take(approver.id, { limit: 5 }).commands, [], 'вопрос не ставится в очередь офлайн-устройства')
+})
+
+test('dialog without an address is refused instead of asking nobody', async () => {
+  const worker = await makeNode('worker-noaddr')
+  store.updateNode(worker.id, { base: 'rw', access: 'danger-full-access', approver: 'dialog', allow_escalation: 1 })
+  const outcome = await call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+  }, {})
+
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /approverNode/)
+})
+
+test('approveTimeout bounds the wait and takes the question back from the device', async () => {
+  const { worker, approver } = await dialogPair()
+  const started = Date.now()
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 1,
+  }, {})
+
+  const asked = await takeCommand(approver.id)
+  assert.equal(asked.length, 1)
+  const outcome = await running
+  const spent = Date.now() - started
+
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /не ответил за 1 с/, 'текст называет и причину, и срок')
+  assert.ok(spent < 5000, `ожидание должно кончиться на своём сроке, а не на сутках: ${spent}мс`)
+  // the question is taken back from the device — by a cancel that goes to the queue WHICH
+  // HOLDS it, not to the queue of the node that runs the command
+  const left = queue.take(approver.id, { limit: 5 }).commands
+  assert.equal(left.length, 1, 'устройству уходит снятие вопроса')
+  assert.equal(left[0].method, '#INTERNAL.CANCEL', 'именно снятие, а не что-то ещё')
+  assert.equal(left[0].args.seq, asked[0].seq, 'снимается тот самый вопрос')
+})
+
+test('every outcome the device can report has its own words', async () => {
+  const cases = [
+    [{ approved: false, outcome: 'deny' }, /Пользователь отказал/],
+    [{ approved: false, outcome: 'closed' }, /закрыл вопрос/],
+    [{ approved: false, outcome: 'timeout' }, /не ответил за 5 с/],
+    [{ approved: false, outcome: 'cancelled' }, /Вопрос снят/],
+    [{}, /не разобран/],
+    [null, /не разобран/],
+  ]
+  for (const [payload, expected] of cases) {
+    const { worker, approver } = await dialogPair()
+    const running = call().execute({
+      node: worker.id,
+      api: worker.api,
+      method: 'exec',
+      data: { command: 'id' },
+      sandbox: 'danger-full-access',
+      sandboxStrict: true,
+      approveTimeout: 5,
+    }, {})
+    const asked = await takeCommand(approver.id)
+    assert.equal(asked.length, 1)
+    await answer(approver.token, asked[0].seq, payload)
+    const outcome = await running
+    assert.equal(outcome.code, 'sandbox_denied', `исход ${JSON.stringify(payload)} должен быть отказом`)
+    assert.match(outcome.message, expected, `исход ${JSON.stringify(payload)}`)
+  }
+})
+
+test('a client that only knows approved keeps working', async () => {
+  const { worker, approver } = await dialogPair()
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+  const asked = await takeCommand(approver.id)
+  await answer(approver.token, asked[0].seq, { approved: true })
+
+  const exec = await takeCommand(worker.id)
+  assert.equal(exec.length, 1, 'старый формат ответа тоже даёт согласие')
+  await answer(worker.token, exec[0].seq, { code: 0 })
+  const outcome = await running
+  assert.equal(outcome.status, 'ok')
+})
+
+test('the ceiling is not widened by asking another device', async () => {
+  const worker = await makeNode('worker-ceiling')
+  const approver = await makeNode('phone-ceiling')
+  // the node may write inside its start mode only: `full` is above the ceiling
+  store.updateNode(worker.id, {
+    base: 'rw',
+    access: 'workspace-write',
+    approver: 'dialog',
+    approver_node: approver.id,
+    allow_escalation: 1,
+  })
+  const outcome = await call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+  }, {})
+
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /потолок/)
+  assert.deepEqual(queue.take(approver.id, { limit: 5 }).commands, [], 'о том, что выше потолка, не спрашивают вовсе')
+})

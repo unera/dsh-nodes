@@ -36,6 +36,15 @@ info:
     `#INTERNAL.APPROVE`. Nothing is checked at announce time: a node that did not
     implement it answers `unknown_method`, and that is an honest refusal.
 
+    **A question can be about another machine.** With `approver: dialog` the question goes
+    to the device named by `approverNode`, while the command belongs to the node that asked.
+    The command carries `args.for = {node, name}` — the id and name of the node whose
+    permission is being asked. A device compares `for.node` with its own id (answered by
+    `announce`): equal, or absent, means "about me"; anything else means "about another
+    machine", and such a question is shown regardless of the device's own `approver`
+    setting. The answer is the same either way: `{approved, outcome}` where `outcome` is
+    `allow`, `deny`, `closed`, `timeout`, `cancelled` or `failed`.
+
     **The generation is the identity.** Two counters decide who is talking to
     whom. `epoch` is the server's own: it changes on every server restart, and a
     client that names another one is refused instead of being served commands
@@ -1029,6 +1038,10 @@ components:
           type: string
           enum: [local, server, none]
           description: |
+            These are the values a node may ANNOUNCE. The panel additionally allows `dialog`
+            with `approverNode`; a node announcing `dialog` is ignored (and told so in
+            `warnings`), because the address is the owner's decision, not the client's.
+
             Who may answer a question about a wider mode. `local` — the human at
             this machine, and a promise to implement `#INTERNAL.APPROVE`; the
             server takes the promise as given, and a node without the command
@@ -1037,6 +1050,13 @@ components:
 
             The owner's `none` is not undone by an announcement; between the other
             values the node still chooses, it knows what it implements.
+
+            The owner may also set `dialog` in the panel with `approverNode`: the question
+            is then put as a dialog to **another device** (the phone in a pocket), not to
+            this machine and not into the web. `dialog` and its address are server-side
+            values: a client does not announce them, and its announcement does not change
+            them. If that device is offline when the question is due, the call fails with
+            `sandbox_denied` at once instead of waiting for it to come back.
         base:
           type: string
           enum: [ro, rw, full]
@@ -1193,6 +1213,12 @@ components:
         - $ref: "#/components/schemas/QueueState"
         - type: object
           properties:
+            node:
+              type: integer
+              description: |
+                This node's own id on the server. Assigned once, kept across re-pairing,
+                and the key a device uses to tell a question about itself from a question
+                about another machine (`args.for` of `#INTERNAL.APPROVE`).
             apis:
               type: array
               description: ids assigned to the announced APIs, in the order given
