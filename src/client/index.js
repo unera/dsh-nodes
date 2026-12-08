@@ -45,8 +45,18 @@ const STYLE_ID = 'dsh-nodes-styles'
 const CSS = `
 .dshn { display: flex; flex-direction: column; gap: 16px; font-size: 14px; color: #f3f4f6; }
 .dshn h3 { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .6; margin: 0 0 8px; font-weight: 600; }
-.dshn table { width: 100%; border-collapse: collapse; }
-.dshn th, .dshn td { text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(128,128,128,.25); vertical-align: top; }
+.dshn { min-width: 0; max-width: 100%; overflow-x: auto; }
+/* Фиксированная раскладка: иначе длинные имена API раздувают таблицу, а вместе с ней и форму
+   внутри ячейки — она уезжает за правый край панели. Доли заданы явно. */
+.dshn table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.dshn th:nth-child(1), .dshn td:nth-child(1) { width: 5%; }
+.dshn th:nth-child(2), .dshn td:nth-child(2) { width: 26%; }
+.dshn th:nth-child(3), .dshn td:nth-child(3) { width: 33%; }
+.dshn th:nth-child(4), .dshn td:nth-child(4) { width: 31%; }
+.dshn th:nth-child(5), .dshn td:nth-child(5) { width: 5%; }
+.dshn th, .dshn td { text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(128,128,128,.25); vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+.dshn .badge, .dshn .pill, .dshn .chip { white-space: nowrap; }
+.dshn select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; width: 100%; box-sizing: border-box; }
 .dshn th { font-size: 12px; opacity: .6; font-weight: 600; }
 .dshn code { font: 12px ui-monospace, SFMono-Regular, monospace; }
 .dshn button { font: inherit; padding: 3px 9px; border-radius: 6px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; cursor: pointer; }
@@ -75,7 +85,10 @@ const CSS = `
 .dshn .left { margin-top: 8px; text-align: center; font-size: 12px; }
 .dshn .pair .pane { flex: 1 1 240px; min-width: 200px; }
 .dshn .pair .pane.qr { display: flex; flex-direction: column; align-items: center; }
-.dshn .badge { font-size: 11px; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(128,128,128,.35); cursor: help; }
+.dshn .badge { font-size: 8px; padding: 1px 5px; border-radius: 6px; border: 1px solid rgba(128,128,128,.35); cursor: help; }
+/* события: зелёная плашка — идут, красная — выключены */
+.dshn .badge.ev-on { color: #16a34a; border-color: #16a34a88; }
+.dshn .badge.ev-off { color: #ef4444; border-color: #ef444488; }
 /* режимы цветом: ro — красный, rw — синий, full — зелёный */
 .dshn .badge.ro { color: #ef4444; border-color: #ef444488; }
 .dshn .badge.rw { color: #3b82f6; border-color: #3b82f688; }
@@ -97,11 +110,16 @@ const CSS = `
 .dshn .secret { font: 12px ui-monospace, monospace; word-break: break-all; padding: 8px; border: 1px dashed #f59e0b; border-radius: 8px; margin-top: 8px; }
 .dshn .empty { opacity: .6; padding: 8px 0; }
 .dshn .aliases { font-size: 12px; opacity: .6; margin-top: 2px; }
-.dshn .chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 240px; }
-.dshn .chip { font: 12px ui-monospace, monospace; padding: 1px 6px; border-radius: 4px; background: rgba(128,128,128,.15); white-space: nowrap; }
-.dshn .editor { border: 1px solid rgba(128,128,128,.35); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.dshn .chips { display: flex; flex-wrap: wrap; gap: 3px; max-width: 100%; min-width: 0; }
+.dshn .chip { font: 9px ui-monospace, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(128,128,128,.15); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dshn .editor { border: 1px solid rgba(128,128,128,.35); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; max-width: 100%; min-width: 0; }
 .dshn .editor label { font-size: 12px; opacity: .7; display: block; margin-bottom: 4px; }
 .dshn .actions { display: flex; gap: 2px; justify-content: flex-end; }
+/* Кнопки строки — столбиком: три иконки в ряд шире, чем весь остальной «доступ» */
+.dshn .actions.column { flex-direction: column; align-items: center; gap: 2px; }
+/* Служебные колонки узкие и не рвутся. Ячейка с colspan — это строка редактора на всю
+   ширину, к ней правило не применяется. */
+.dshn th:first-child, .dshn td:first-child:not([colspan]) { width: 1%; white-space: nowrap; }
 .dshn .tipbox { position: fixed; z-index: 40; padding: 3px 8px; border-radius: 5px; font-size: 12px; white-space: nowrap; background: rgba(28,28,30,.97); color: #fff; border: 1px solid rgba(255,255,255,.18); pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 `
 
@@ -233,6 +251,8 @@ function approverBadge (approver) {
     server: { glyph: '🌐', key: 'approver.web' },
     local: { glyph: '💻', key: 'approver.local' },
     none: { glyph: '∅', key: 'approver.none' },
+    'dsh-node': { glyph: '📱', key: 'approver.node' },
+    dialog: { glyph: '📱', key: 'approver.node' },
   }[approver]
   if (!view) return null
   return h('span', { key: 'approver', className: 'badge', title: t(view.key) }, view.glyph)
@@ -245,8 +265,13 @@ function approverBadge (approver) {
  * Поэтому плашка серая и с объяснением, а не красная и не «offline».
  */
 function eventsBadge (node) {
-  if (node.eventsEnabled) return null
-  return h('span', { key: 'events', className: 'badge', title: t('nodes.eventsOffHint') }, t('nodes.eventsOff'))
+  // Одно короткое слово вместо «события выкл»: колонка самая узкая, а состояние несёт цвет
+  const on = Boolean(node.eventsEnabled)
+  return h('span', {
+    key: 'events',
+    className: `badge ${on ? 'ev-on' : 'ev-off'}`,
+    title: t(on ? 'nodes.eventsOnHint' : 'nodes.eventsOffHint'),
+  }, t('nodes.eventsBadge'))
 }
 
 function pillState (node) {
@@ -322,22 +347,27 @@ function GlyphButton ({ kind, title, onClick, disabled, className }) {
  * страница: включил и закрыл. Пояснение рядом обязательно: «выключить события»
  * человек прочитает как «выключить устройство», а голосовые записи при этом идут.
  */
-function NodeEditor ({ node, busy, error, onSave, onCancel }) {
+function NodeEditor ({ node, peers, busy, error, onSave, onCancel }) {
   const outside = () => node.aliases.filter((alias) => alias.toLowerCase() !== node.name.toLowerCase())
   const [name, setName] = useState(node.name)
   const [aliases, setAliases] = useState(outside().join(', '))
   const [events, setEvents] = useState(Boolean(node.eventsEnabled))
+  // куда перенаправлять вопрос о правах; пусто или свой id — значит «спросить здесь»
+  const [approverNode, setApproverNode] = useState(String(node.approverNode || node.id))
 
   useEffect(() => {
     setName(node.name)
     setAliases(node.aliases.filter((alias) => alias.toLowerCase() !== node.name.toLowerCase()).join(', '))
     setEvents(Boolean(node.eventsEnabled))
-  }, [node.id, node.name, node.aliases.join(','), node.eventsEnabled])
+    setApproverNode(String(node.approverNode || node.id))
+  }, [node.id, node.name, node.aliases.join(','), node.eventsEnabled, node.approverNode])
 
   const submit = () => onSave(node.id, {
     name: name.trim(),
     aliases: splitAliases(aliases),
     events_enabled: Boolean(events),
+    // канал — свойство устройства, панель решает только адрес
+    approverNode: Number(approverNode) || node.id,
   })
 
   return h('div', { className: 'editor' }, [
@@ -362,6 +392,19 @@ function NodeEditor ({ node, busy, error, onSave, onCancel }) {
         value: aliases,
         onChange: (event) => setAliases(event.target.value),
       }),
+    ]),
+    h('div', { key: 'approverNode' }, [
+      h('label', { key: 'l' }, t('nodes.approverNode')),
+      h('select', {
+        key: 's',
+        value: approverNode,
+        onChange: (event) => setApproverNode(event.target.value),
+      }, [
+        h('option', { key: 'self', value: String(node.id) }, `${node.name} (${node.id}) — ${t('nodes.approverHere')}`),
+        ...(peers ?? []).filter((peer) => peer.id !== node.id)
+          .map((peer) => h('option', { key: peer.id, value: String(peer.id) }, `${peer.name} (${peer.id})`)),
+      ]),
+      h('div', { key: 'h', className: 'muted', style: { fontSize: 12, marginTop: 4 } }, t('nodes.approverNodeHint')),
     ]),
     h('div', { key: 'events', className: 'events' }, [
       h('label', { key: 'l', className: 'row' }, [
@@ -420,7 +463,7 @@ function NodeRow ({ node, busy, onEdit, onRevoke, onDelete }) {
       ]),
       node.clientVersion ? h('div', { key: 'v', className: 'muted', style: { fontSize: 12 } }, node.clientVersion) : null,
     ]),
-    h('td', { key: 'actions' }, h('div', { className: 'actions' }, [
+    h('td', { key: 'actions', style: { whiteSpace: 'nowrap' } }, h('div', { className: 'actions column' }, [
       h(GlyphButton, { key: 'e', kind: 'edit', title: t('nodes.editTitle'), disabled: busy, onClick: () => onEdit(node.id) }),
       h(GlyphButton, { key: 't', kind: 'unplug', title: t('nodes.revoke'), disabled: busy, onClick: () => onRevoke(node.id) }),
       h(GlyphButton, { key: 'd', kind: 'trash', title: t('nodes.delete'), disabled: busy, className: 'danger', onClick: () => onDelete(node.id) }),
@@ -757,6 +800,7 @@ function NodesPanel () {
             return [
               h('tr', { key: `editor-${node.id}` }, h('td', { colSpan: 5, style: { padding: '4px 8px 12px' } }, h(NodeEditor, {
                 node,
+                peers: nodes,
                 busy,
                 error: editorError,
                 onCancel: () => { setEditorError(''); setEditing(null) },
