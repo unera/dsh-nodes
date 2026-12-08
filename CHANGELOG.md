@@ -5,6 +5,22 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.8] - 2026-12-08
+### Added
+- **The approval channel is named `dsh-node`** instead of `dialog`: "ask another device of this
+  DSH". `dialog` is still accepted and read as the same thing, so an installed client or an old
+  database is not broken by the rename.
+- **The channel belongs to the device, the redirection belongs to the owner.** `approver`
+  (`none`, `local`, `server`, `dsh-node`) comes from the client in `announce` — only the device
+  knows whether it can ask a human at all. The panel chooses `approverNode`: WHERE the question
+  is redirected, with the node itself as the default, which is exactly `local`.
+- **`approverNodeId` in `announce`**: a client may suggest a redirection target. It fills an
+  empty field only; once the owner has chosen in the panel, the panel wins.
+
+### Fixed
+- The nodes table no longer stretches past the settings panel: long API names wrap instead of
+  pushing the right edge out of the window.
+
 ## [0.4.7] - 2026-12-08
 ### Added
 - **A question about wider access can be asked on another device.** `approver: dialog` plus the

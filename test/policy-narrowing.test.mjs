@@ -109,16 +109,18 @@ test('`allowEscalation: false` is not turned back on by an announcement', async 
   assert.ok(answer.body.warnings.some((line) => /allowEscalation/.test(line)))
 })
 
-test('`approver: none` survives an announcement that wants questions', async () => {
-  const { node, token } = nodeByAdmin('approver-none', { access: 'rw' })
+test('the approval channel is what the device announces, in both directions', async () => {
+  // The channel is a property of the device: only the client knows whether it can ask a human
+  // at all. The panel decides a different thing — WHERE to redirect (approverNode), and that
+  // is covered in dialog-approval.test.mjs.
+  const { node, token } = nodeByAdmin('approver-channel', { access: 'rw' })
   assert.equal(updateNode({ store, queue, config }, node.id, { approver: 'none' }).status, 200)
 
   const answer = await announce(token, { approver: 'local' })
   assert.equal(answer.status, 200)
-  assert.equal(store.node(node.id).approver, 'none', 'выключенные вопросы объявление не включает')
-  assert.ok(answer.body.warnings.some((line) => /approver/.test(line)))
+  assert.equal(store.node(node.id).approver, 'local', 'обещание «умею спрашивать» приходит от устройства')
 
-  // the other direction is allowed: the node may give up asking by itself
+  // and the node may give up asking by itself
   const off = await announce(token, { approver: 'none' })
   assert.equal(off.status, 200)
   assert.equal(store.node(node.id).approver, 'none')

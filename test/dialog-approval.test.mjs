@@ -169,20 +169,27 @@ test('an offline approver device is a refusal at once, with nothing queued', asy
   assert.deepEqual(queue.take(approver.id, { limit: 5 }).commands, [], 'вопрос не ставится в очередь офлайн-устройства')
 })
 
-test('dialog without an address is refused instead of asking nobody', async () => {
+test('no address means the device itself, which is local', async () => {
   const worker = await makeNode('worker-noaddr')
-  store.updateNode(worker.id, { base: 'rw', access: 'danger-full-access', approver: 'dialog', allow_escalation: 1 })
-  const outcome = await call().execute({
+  // the address is a REDIRECTION: an empty one points at the node, and that is `local`
+  store.updateNode(worker.id, { base: 'rw', access: 'danger-full-access', approver: 'local', allow_escalation: 1 })
+  const running = call().execute({
     node: worker.id,
     api: worker.api,
     method: 'exec',
     data: { command: 'id' },
     sandbox: 'danger-full-access',
     sandboxStrict: true,
+    approveTimeout: 5,
   }, {})
 
+  const asked = await takeCommand(worker.id)
+  assert.equal(asked.length, 1, 'вопрос без адреса задаётся самому устройству')
+  assert.equal(asked[0].method, '#INTERNAL.APPROVE')
+  await answer(worker.token, asked[0].seq, { approved: false, outcome: 'deny' })
+  const outcome = await running
   assert.equal(outcome.code, 'sandbox_denied')
-  assert.match(outcome.message, /approverNode/)
+  assert.match(outcome.message, /Пользователь отказал/)
 })
 
 test('approveTimeout bounds the wait and takes the question back from the device', async () => {
@@ -262,6 +269,134 @@ test('a client that only knows approved keeps working', async () => {
   await answer(worker.token, exec[0].seq, { code: 0 })
   const outcome = await running
   assert.equal(outcome.status, 'ok')
+})
+
+
+test('dsh-node pointed at itself is local, not a remote device', async () => {
+  const worker = await makeNode('worker-self')
+  const approver = await makeNode('phone-self')
+  // the address is the node itself: the question must stay here, and no offline check of
+  // "another device" may refuse it
+  store.updateNode(worker.id, {
+    base: 'rw',
+    access: 'danger-full-access',
+    approver: 'dsh-node',
+    approver_node: worker.id,
+    allow_escalation: 1,
+  })
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+
+  const asked = await takeCommand(worker.id)
+  assert.equal(asked.length, 1, 'вопрос задаётся на самом узле')
+  assert.equal(asked[0].method, '#INTERNAL.APPROVE')
+  assert.equal(asked[0].args.for.node, worker.id)
+  assert.deepEqual(queue.take(approver.id, { limit: 5 }).commands, [], 'на другие устройства ничего не уходит')
+
+  await answer(worker.token, asked[0].seq, { approved: true, outcome: 'allow' })
+  const exec = await takeCommand(worker.id)
+  await answer(worker.token, exec[0].seq, { code: 0 })
+  const outcome = await running
+  assert.equal(outcome.status, 'ok')
+})
+
+test('an announcement may fill the address, the panel overrides it', async () => {
+  const worker = await makeNode('worker-announce')
+  const first = await makeNode('phone-first')
+  const second = await makeNode('phone-second')
+
+  // the panel is empty: the address the client suggests is taken
+  await fetch(`${base}/v1/announce`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${worker.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      apis: [{ name: 'bash', version: '9', methods: [{ method: 'exec', args: { type: 'object' } }] }],
+      epoch: null,
+      approver: 'dsh-node',
+      approverNodeId: first.id,
+    }),
+  })
+  assert.equal(store.node(worker.id).approver_node, first.id, 'объявление заполняет пустое поле')
+
+  // the owner has the last word: a different address in the panel is not replaced
+  store.updateNode(worker.id, { approver_node: second.id })
+  await fetch(`${base}/v1/announce`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${worker.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      apis: [{ name: 'bash', version: '9', methods: [{ method: 'exec', args: { type: 'object' } }] }],
+      epoch: null,
+      approver: 'dsh-node',
+      approverNodeId: first.id,
+    }),
+  })
+  assert.equal(store.node(worker.id).approver_node, second.id, 'панель главнее объявления')
+})
+
+test('an address that names a missing node is refused', async () => {
+  const worker = await makeNode('worker-ghost')
+  store.updateNode(worker.id, {
+    base: 'rw',
+    access: 'danger-full-access',
+    approver: 'dsh-node',
+    approver_node: 99999,
+    allow_escalation: 1,
+  })
+  const outcome = await call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+  }, {})
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /такого узла нет/)
+})
+
+
+test('the channel comes from the device, the address stays where the owner put it', async () => {
+  const worker = await makeNode('worker-channel')
+  const phone = await makeNode('phone-channel')
+  store.updateNode(worker.id, { approver_node: phone.id, approver: 'none' })
+
+  // the client says what it can do ("ask me here"), and that is the channel
+  await fetch(`${base}/v1/announce`, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${worker.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      apis: [{ name: 'bash', version: '9', methods: [{ method: 'exec', args: { type: 'object' } }] }],
+      epoch: null,
+      approver: 'local',
+      allowEscalation: true,
+    }),
+  })
+  assert.equal(store.node(worker.id).approver, 'local', 'канал берётся из объявления устройства')
+  assert.equal(store.node(worker.id).approver_node, phone.id, 'а адрес перенаправления объявление не двигает')
+
+  // and the question still goes to the phone the panel names
+  store.updateNode(worker.id, { base: 'rw', access: 'danger-full-access', allow_escalation: 1 })
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+  const asked = await takeCommand(phone.id)
+  assert.equal(asked.length, 1, 'вопрос уходит устройству из панели')
+  await answer(phone.token, asked[0].seq, { approved: false, outcome: 'deny' })
+  const outcome = await running
+  assert.equal(outcome.code, 'sandbox_denied')
 })
 
 test('the ceiling is not widened by asking another device', async () => {
