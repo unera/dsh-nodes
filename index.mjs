@@ -238,6 +238,9 @@ export function apply (ctx, config) {
     // бросит «cannot get property "approval" without inject». Через get — можно,
     // и в хосте без апрувов плагин остаётся живым.
     approval: typeof ctx.get === 'function' ? ctx.get('approval') : null,
+    // сервис сессий: из него берётся заголовок беседы для вопроса о правах. Не объявлен в
+    // inject, поэтому через get, и отсутствие сервиса — не ошибка (вопросе просто без темы)
+    sessions: typeof ctx.get === 'function' ? ctx.get('sessions') : null,
     // каталог сессии: им пользуется копирование как умолчанием для `self`
     sessionDir: async (execution) => {
       try {

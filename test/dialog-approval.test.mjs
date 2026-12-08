@@ -399,6 +399,130 @@ test('the channel comes from the device, the address stays where the owner put i
   assert.equal(outcome.code, 'sandbox_denied')
 })
 
+
+test('the question carries the session and the turn for the device to remember', async () => {
+  const { worker, approver } = await dialogPair()
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+
+  const asked = await takeCommand(approver.id)
+  const hidden = asked[0].args.hidden
+  assert.ok(hidden, 'у вопроса есть скрытая часть для устройства')
+  assert.equal(hidden.node.id, worker.id, 'чей вопрос — по id')
+  assert.equal(hidden.node.name, worker.name, 'и по имени, которым его зовут')
+  assert.equal(hidden.mode, 'full')
+  // the session and the turn are what a grant is keyed by; both may be absent in a bare test,
+  // but the fields must exist so the device never has to guess their names
+  assert.ok('session' in hidden, 'поле session присутствует')
+  assert.ok('turn' in hidden, 'поле turn присутствует')
+
+  await answer(approver.token, asked[0].seq, { approved: false, outcome: 'deny' })
+  await running
+})
+
+
+test('the answering device decides who may ask it', async () => {
+  const { worker, approver } = await dialogPair()
+  // the list is a promise of the device that SHOWS questions; `[]` means nobody
+  const { updateNode } = await import('../lib/admin-api.mjs')
+
+  const refused = updateNode({ store, queue, config: CONFIG }, approver.id, { acceptFrom: [] })
+  assert.equal(refused.status, 200, 'пустой список — законная настройка')
+  const outcome = await call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /не принимает вопросы/)
+  assert.deepEqual(queue.take(approver.id, { limit: 5 }).commands, [], 'и в очередь ничего не кладётся')
+
+  // the asking node is named: the question is allowed again
+  const allowed = updateNode({ store, queue, config: CONFIG }, approver.id, { acceptFrom: [worker.id] })
+  assert.equal(allowed.status, 200)
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+  const asked = await takeCommand(approver.id)
+  assert.equal(asked.length, 1, 'названный узел спрашивает как обычно')
+  await answer(approver.token, asked[0].seq, { approved: false, outcome: 'deny' })
+  await running
+})
+
+test('a node that is not in the list is refused, and an unknown id is rejected', async () => {
+  const { worker, approver } = await dialogPair()
+  const stranger = await makeNode('stranger')
+  const { updateNode } = await import('../lib/admin-api.mjs')
+
+  const bad = updateNode({ store, queue, config: CONFIG }, approver.id, { acceptFrom: [99999] })
+  assert.equal(bad.status, 400, 'несуществующий узел в списке — ошибка настройки')
+
+  updateNode({ store, queue, config: CONFIG }, approver.id, { acceptFrom: [stranger.id] })
+  const outcome = await call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+  }, {})
+  assert.equal(outcome.code, 'sandbox_denied')
+  assert.match(outcome.message, /не принимает вопросы/)
+})
+
+
+test('a node asking itself ignores acceptFrom: the list is about guests', async () => {
+  const { worker } = await dialogPair()
+  const { updateNode } = await import('../lib/admin-api.mjs')
+  // the device accepts nobody as a guest, and still asks its own owner:
+  // an empty list must not switch off the owner's own escalation
+  updateNode({ store, queue, config: CONFIG }, worker.id, {
+    approver: 'dsh-node',
+    approverNode: worker.id,
+    acceptFrom: [],
+  })
+  const running = call().execute({
+    node: worker.id,
+    api: worker.api,
+    method: 'exec',
+    data: { command: 'id' },
+    sandbox: 'danger-full-access',
+    sandboxStrict: true,
+    approveTimeout: 5,
+  }, {})
+  const asked = await takeCommand(worker.id)
+  assert.equal(asked.length, 1, 'свой вопрос всё равно доходит до устройства')
+  await answer(worker.token, asked[0].seq, { approved: false, outcome: 'deny' })
+  const outcome = await running
+  assert.match(outcome.message, /отказал|Пользователь/, 'ответ устройства, а не отказ по списку')
+})
+
+test('a broken acceptFrom closes the door instead of opening it', async () => {
+  const { parseAcceptFrom } = await import('../lib/admin-api.mjs')
+  assert.equal(parseAcceptFrom(null), null, 'отсутствие настройки — «все» (старое поведение)')
+  assert.deepEqual(parseAcceptFrom(''), null)
+  assert.deepEqual(parseAcceptFrom('не json'), [], 'битое значение — «никто»')
+  assert.deepEqual(parseAcceptFrom('{"a":1}'), [], 'не массив — «никто»')
+  assert.deepEqual(parseAcceptFrom('[1,2]'), [1, 2])
+})
+
 test('the ceiling is not widened by asking another device', async () => {
   const worker = await makeNode('worker-ceiling')
   const approver = await makeNode('phone-ceiling')

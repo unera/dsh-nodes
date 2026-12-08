@@ -142,6 +142,9 @@ export const en = {
   'summary.epoch': 'epoch {epoch}, nodes {count}',
   'common.seconds': '{value} s',
   'common.waitForever': '{value} s (0 — until the call is cancelled)',
+  'nodes.acceptFrom': 'accept approval questions from',
+  'nodes.acceptFromHint': 'the device itself decides whose questions it shows; nobody selected means it shows none',
+  'nodes.acceptNoPeers': 'no other devices yet',
 }
 
 export const ru = {
@@ -277,6 +280,9 @@ export const ru = {
   'summary.epoch': 'epoch {epoch}, устройств {count}',
   'common.seconds': '{value} с',
   'common.waitForever': '{value} с (0 — до отмены вызова)',
+  'nodes.acceptFrom': 'принимать вопросы о доступе от',
+  'nodes.acceptFromHint': 'решает само устройство: никого не отмечено — вопросы не показываются',
+  'nodes.acceptNoPeers': 'других устройств пока нет',
 }
 
 export const zh = {
@@ -412,4 +418,7 @@ export const zh = {
   'summary.epoch': 'epoch {epoch}，设备 {count}',
   'common.seconds': '{value} 秒',
   'common.waitForever': '{value} 秒（0 — 直到调用被取消）',
+  'nodes.acceptFrom': '接受以下设备的访问请求',
+  'nodes.acceptFromHint': '由本设备决定显示谁的请求；都不选表示不显示任何请求',
+  'nodes.acceptNoPeers': '暂无其他设备',
 }

@@ -354,13 +354,23 @@ function NodeEditor ({ node, peers, busy, error, onSave, onCancel }) {
   const [events, setEvents] = useState(Boolean(node.eventsEnabled))
   // куда перенаправлять вопрос о правах; пусто или свой id — значит «спросить здесь»
   const [approverNode, setApproverNode] = useState(String(node.approverNode || node.id))
+  // who may show their questions here: `null` (everyone), `[]` (nobody) or a list of ids
+  const peersForAccept = (peers ?? []).filter((peer) => peer.id !== node.id)
+  const [acceptFrom, setAcceptFrom] = useState(
+    node.acceptFrom === null || node.acceptFrom === undefined
+      ? new Set(peersForAccept.map((peer) => peer.id))
+      : new Set(node.acceptFrom),
+  )
 
   useEffect(() => {
     setName(node.name)
     setAliases(node.aliases.filter((alias) => alias.toLowerCase() !== node.name.toLowerCase()).join(', '))
     setEvents(Boolean(node.eventsEnabled))
     setApproverNode(String(node.approverNode || node.id))
-  }, [node.id, node.name, node.aliases.join(','), node.eventsEnabled, node.approverNode])
+    setAcceptFrom(node.acceptFrom === null || node.acceptFrom === undefined
+      ? new Set((peers ?? []).filter((peer) => peer.id !== node.id).map((peer) => peer.id))
+      : new Set(node.acceptFrom))
+  }, [node.id, node.name, node.aliases.join(','), node.eventsEnabled, node.approverNode, (node.acceptFrom ?? []).join(',')])
 
   const submit = () => onSave(node.id, {
     name: name.trim(),
@@ -368,6 +378,9 @@ function NodeEditor ({ node, peers, busy, error, onSave, onCancel }) {
     events_enabled: Boolean(events),
     // канал — свойство устройства, панель решает только адрес
     approverNode: Number(approverNode) || node.id,
+    // «все текущие отмечены» — это и есть «все», и хранится как null: узел, добавленный
+    // позже, тоже будет принят, а это и значит «все»
+    acceptFrom: acceptFrom.size === peersForAccept.length ? null : [...acceptFrom],
   })
 
   return h('div', { className: 'editor' }, [
@@ -405,6 +418,27 @@ function NodeEditor ({ node, peers, busy, error, onSave, onCancel }) {
           .map((peer) => h('option', { key: peer.id, value: String(peer.id) }, `${peer.name} (${peer.id})`)),
       ]),
       h('div', { key: 'h', className: 'muted', style: { fontSize: 12, marginTop: 4 } }, t('nodes.approverNodeHint')),
+    ]),
+    h('div', { key: 'acceptFrom' }, [
+      h('label', { key: 'l' }, t('nodes.acceptFrom')),
+      peersForAccept.length === 0
+        ? h('div', { key: 'none', className: 'muted', style: { fontSize: 12 } }, t('nodes.acceptNoPeers'))
+        : h('div', { key: 'list', style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          peersForAccept.map((peer) => h('label', { key: peer.id, className: 'row', style: { fontSize: 13 } }, [
+            h('input', {
+              key: 'c',
+              type: 'checkbox',
+              checked: acceptFrom.has(peer.id),
+              onChange: (event) => {
+                const next = new Set(acceptFrom)
+                if (event.target.checked) next.add(peer.id)
+                else next.delete(peer.id)
+                setAcceptFrom(next)
+              },
+            }),
+            h('span', { key: 't' }, `${peer.name} (${peer.id})`),
+          ]))),
+      h('div', { key: 'hint', className: 'muted', style: { fontSize: 12, marginTop: 4 } }, t('nodes.acceptFromHint')),
     ]),
     h('div', { key: 'events', className: 'events' }, [
       h('label', { key: 'l', className: 'row' }, [

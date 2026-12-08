@@ -5,6 +5,42 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.21] - 2026-12-09
+### Added
+- **`acceptFrom` — who may ask this device.** The node that shows approval questions decides
+  whose questions it shows: `null` (anyone), `[]` (nobody) or a list of node ids. A question
+  from a node outside the list is refused with `sandbox_denied` before it reaches the queue,
+  so the owner of the asking node cannot push a question onto a device that does not expect it.
+  The panel has the list in the node form.
+- **`hidden` in the approval question**: `{session, sessionTitle, turn, node, mode, callId}`.
+  The dialog never shows it and returns it untouched, which lets the device remember a grant
+  per session or per turn without widening the visible dialog contract.
+
+### Notes
+- `turn` is the host's turn number, read from the newest event carrying `data.turn` in the
+  session log. `rootCallId` could not serve this purpose: for a tool call it equals `callId`,
+  so a grant keyed by it would never match twice.
+- `sessionTitle` is always `null` for now: neither the session header nor the log carries a
+  session title, and the first message of a session can be a service one.
+
+## [0.4.15] - 2026-12-08
+### Added
+- **The answering device chooses who may ask it.** The node form has a list of devices whose
+  approval questions this device agrees to show. `null` (all of the current peers ticked) keeps
+  the old behaviour and also accepts nodes added later; an empty list accepts nobody. A question
+  from a node that is not in the list fails with `sandbox_denied` before anything is queued —
+  the owner of the answering device decides, not the owner of the asking one.
+- `acceptFrom` in the admin API: an array of node ids or `null`; unknown ids are refused.
+
+## [0.4.10] - 2026-12-08
+### Added
+- **An approval question carries its own context.** `#INTERNAL.APPROVE` now has
+  `args.hidden = {session, sessionTitle, turn, node, mode}`: the dialog never shows it and
+  returns it untouched, so the device can remember a grant per session or per turn and name
+  the conversation instead of showing an identifier. `sessionTitle` comes from the `sessions`
+  service when the host can name the session, and is `null` otherwise — the device then falls
+  back to the question text.
+
 ## [0.4.9] - 2026-12-08
 ### Fixed
 - **The panel is built from `src/client` again.** 0.4.8 shipped a bundle edited in place, so the
