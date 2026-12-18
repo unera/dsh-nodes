@@ -389,7 +389,7 @@ t('announce with epoch: null closes issued commands as node_restarted', async ()
   assert.match(outcome.message, /перезапустился/)
 })
 
-t('announce with a wrong epoch is refused and writes nothing', async () => {
+t('announce with a wrong epoch is refused: declaration stays, higher client_epoch is remembered', async () => {
   const { node, token } = await makeAnnouncedNode('wrong-epoch', { client_epoch: 3, access: 'rw' })
   const before = store.node(node.id)
   const apisBefore = store.nodeApis(node.id)
@@ -408,7 +408,7 @@ t('announce with a wrong epoch is refused and writes nothing', async () => {
   const after = store.node(node.id)
   assert.deepEqual(store.nodeApis(node.id), apisBefore, 'объявление не должно применяться')
   assert.equal(after.access, before.access, 'потолок прав не пишется при отказе')
-  assert.equal(after.client_epoch, 3, 'поколение клиента не двигается при отказе')
+  assert.equal(after.client_epoch, 9, 'больший client_epoch запоминается даже при отказе')
   // nothing was closed either: epoch: null is the only statement that closes commands
   const outcome = await Promise.race([
     promise.then(() => 'закрыта'),
@@ -462,10 +462,14 @@ t('approver=local survives over announce: presence fields live there now', async
   assert.equal(store.node(node.id).access, 'workspace-write')
 })
 
-/** The node row as it lies on disk: a refusal must not move a single field. */
+/**
+ * The node row as it lies on disk: a refusal must not move a single field.
+ * `client_epoch` is the exception: a higher counter is a fact about a living client
+ * and is remembered before any refusal (see the announce handler).
+ */
 function nodeSnapshot (id) {
   // `last_seen` is authentication (`authNode` touches the node), not the announcement
-  const { last_seen: _seen, ...rest } = store.node(id)
+  const { last_seen: _seen, client_epoch: _epoch, ...rest } = store.node(id)
   return rest
 }
 

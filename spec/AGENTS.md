@@ -47,7 +47,8 @@ token of a connection, and every request that hands out work carries it.
 
 `client_epoch` is the client's: a persistent counter, incremented on every
 connection — reconnects and restarts alike — and stored per node in SQLite, so it
-survives a server restart.
+survives a server restart. Only `null` means "no value" (a number, zero included, is
+a real counter); handlers other than announce only check it, announce remembers it.
 
 | statement | answer |
 | --- | --- |
@@ -55,6 +56,7 @@ survives a server restart.
 | `announce` with `epoch: null` | the client lost its state: every `processing` command of that node is closed as `node_restarted`, then the announce proceeds |
 | `announce` or `commands` with a different `epoch` | `409 epoch-mismatch`, nothing is written and nothing is handed out |
 | `announce` or `commands` with a lower `client_epoch` | `409 client-epoch-stale` |
+| `announce` with a higher `client_epoch` | remembered before any refusal: even a refused announce (wrong `epoch`, bad declaration) keeps the higher counter and resets the node counters |
 | `state` frame with a wrong or missing `epoch` | socket closed with `4409`, reason `epoch` |
 | `state` frame with a lower `client_epoch` | socket closed with `4001`, reason `client-epoch` |
 
