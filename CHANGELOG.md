@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.22] - 2026-12-18
+### Fixed
+- **A higher `client_epoch` is remembered on announce before any refusal.** It used to be
+  written only as part of a successful `store.announce()`, so a client that announced with a
+  wrong server `epoch` (or a bad declaration) and a newer counter had its counter forgotten —
+  the server kept refusing it as stale forever. Now the higher counter is stored and the
+  node's connection counters are reset as soon as it arrives, before the refusal checks; a
+  lower counter is still refused with `409 client-epoch-stale` and nothing is forgotten.
+  `commands` and the `state` frame only check it, announce remembers it.
+
 ## [0.4.21] - 2026-12-09
 ### Added
 - **`acceptFrom` — who may ask this device.** The node that shows approval questions decides
