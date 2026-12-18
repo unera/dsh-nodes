@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.23] - 2026-12-18
+### Fixed
+- **The pending enrollments table in the admin panel was unreadable.** It shared the column
+  widths of the node list (and the node list's `1%`/`nowrap` first column), so the name and
+  the short id overlapped and the action buttons were cut off; the pending table now has its
+  own column widths, wraps the name cell and keeps both buttons in one line. The IP column
+  header used the section title instead of an address label.
+
 ## [0.4.22] - 2026-12-18
 ### Fixed
 - **A higher `client_epoch` is remembered on announce before any refusal.** It used to be

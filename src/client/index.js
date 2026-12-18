@@ -120,6 +120,15 @@ const CSS = `
 /* Служебные колонки узкие и не рвутся. Ячейка с colspan — это строка редактора на всю
    ширину, к ней правило не применяется. */
 .dshn th:first-child, .dshn td:first-child:not([colspan]) { width: 1%; white-space: nowrap; }
+/* The pending table has its own columns (name, id, ip, waiting, buttons): the node list shares
+   and its nowrap first column squeezed this one into overlapping text and clipped buttons. */
+.dshn table.pending th:nth-child(1), .dshn table.pending td:nth-child(1) { width: 22%; white-space: normal; }
+.dshn table.pending td:first-child:not([colspan]), .dshn table.pending th:first-child { width: 22%; white-space: normal; }
+.dshn table.pending th:nth-child(2), .dshn table.pending td:nth-child(2) { width: 12%; }
+.dshn table.pending th:nth-child(3), .dshn table.pending td:nth-child(3) { width: 18%; }
+.dshn table.pending th:nth-child(4), .dshn table.pending td:nth-child(4) { width: 12%; }
+.dshn table.pending th:nth-child(5), .dshn table.pending td:nth-child(5) { width: 36%; }
+.dshn table.pending td:nth-child(5) .row { flex-wrap: nowrap; }
 .dshn .tipbox { position: fixed; z-index: 40; padding: 3px 8px; border-radius: 5px; font-size: 12px; white-space: nowrap; background: rgba(28,28,30,.97); color: #fff; border: 1px solid rgba(255,255,255,.18); pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 `
 
@@ -772,9 +781,9 @@ function NodesPanel () {
     // case, and the state kept being fetched for a table nobody rendered.
     pending.length === 0 ? null : h('section', { key: 'pending', style: only('connections') }, [
       h('h3', { key: 'h' }, `${t('pending.title')} (${pending.length})`),
-      h('table', { key: 't' }, [
+      h('table', { key: 't', className: 'pending' }, [
         h('thead', { key: 'head' }, h('tr', null, [
-          h('th', { key: 'n' }, t('nodes.name')), h('th', { key: 'i' }, 'id'), h('th', { key: 'a' }, t('pending.title')),
+          h('th', { key: 'n' }, t('nodes.name')), h('th', { key: 'i' }, 'id'), h('th', { key: 'a' }, t('pending.ip')),
           h('th', { key: 'w' }, t('state.hung')), h('th', { key: 'x' }, ''),
         ])),
         h('tbody', { key: 'body' }, pending.map((row) => h('tr', { key: row.uuid }, [
