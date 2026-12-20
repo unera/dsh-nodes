@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.24] - 2026-12-20
+### Fixed
+- **Every other table in the admin panel was laid out as if it were the node list.** The fixed
+  column widths (`5 / 26 / 33 / 31 / 5 %`) and the `1%`/`nowrap` first column came with the
+  fixed table layout and were global, so the audit, API, general settings and current
+  connections tables all got the node list's proportions: in the general settings the label and
+  the value overlapped, in the audit the command column was squeezed to one letter per line and
+  the time was cut by the status. Each table now has its own class (`.nodes`, `.api`,
+  `.audit`, `.settings`, `.conn`, `.pending`) and its own column widths.
+
 ## [0.4.23] - 2026-12-18
 ### Fixed
 - **The pending enrollments table in the admin panel was unreadable.** It shared the column

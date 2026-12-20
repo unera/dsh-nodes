@@ -47,13 +47,11 @@ const CSS = `
 .dshn h3 { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; opacity: .6; margin: 0 0 8px; font-weight: 600; }
 .dshn { min-width: 0; max-width: 100%; overflow-x: auto; }
 /* Фиксированная раскладка: иначе длинные имена API раздувают таблицу, а вместе с ней и форму
-   внутри ячейки — она уезжает за правый край панели. Доли заданы явно. */
+   внутри ячейки — она уезжает за правый край панели. Доли колонок у каждой таблицы свои
+   (классы .nodes, .api, .audit, .settings, .conn, .pending ниже): общие правила по
+   nth-child резали чужие таблицы — подпись и значение в «Общих настройках» ложились
+   друг на друга, а колонка команды в аудите сжималась до одной буквы. */
 .dshn table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.dshn th:nth-child(1), .dshn td:nth-child(1) { width: 5%; }
-.dshn th:nth-child(2), .dshn td:nth-child(2) { width: 26%; }
-.dshn th:nth-child(3), .dshn td:nth-child(3) { width: 33%; }
-.dshn th:nth-child(4), .dshn td:nth-child(4) { width: 31%; }
-.dshn th:nth-child(5), .dshn td:nth-child(5) { width: 5%; }
 .dshn th, .dshn td { text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(128,128,128,.25); vertical-align: top; overflow-wrap: break-word; word-break: normal; }
 .dshn .badge, .dshn .pill, .dshn .chip { white-space: nowrap; }
 .dshn select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; width: 100%; box-sizing: border-box; }
@@ -117,13 +115,36 @@ const CSS = `
 .dshn .actions { display: flex; gap: 2px; justify-content: flex-end; }
 /* Кнопки строки — столбиком: три иконки в ряд шире, чем весь остальной «доступ» */
 .dshn .actions.column { flex-direction: column; align-items: center; gap: 2px; }
-/* Служебные колонки узкие и не рвутся. Ячейка с colspan — это строка редактора на всю
-   ширину, к ней правило не применяется. */
-.dshn th:first-child, .dshn td:first-child:not([colspan]) { width: 1%; white-space: nowrap; }
-/* The pending table has its own columns (name, id, ip, waiting, buttons): the node list shares
-   and its nowrap first column squeezed this one into overlapping text and clipped buttons. */
+/* Список узлов: id, имя, API, доступ, кнопки. Служебные колонки узкие и не рвутся; ячейка
+   с colspan — это строка редактора на всю ширину, к ней правило не применяется. */
+.dshn table.nodes th:nth-child(1), .dshn table.nodes td:nth-child(1):not([colspan]) { width: 1%; white-space: nowrap; }
+.dshn table.nodes th:nth-child(2), .dshn table.nodes td:nth-child(2) { width: 26%; }
+.dshn table.nodes th:nth-child(3), .dshn table.nodes td:nth-child(3) { width: 33%; }
+.dshn table.nodes th:nth-child(4), .dshn table.nodes td:nth-child(4) { width: 31%; }
+.dshn table.nodes th:nth-child(5), .dshn table.nodes td:nth-child(5) { width: 9%; }
+/* Список API: имя, версия, узлы. */
+.dshn table.api th:nth-child(1), .dshn table.api td:nth-child(1) { width: 28%; }
+.dshn table.api th:nth-child(2), .dshn table.api td:nth-child(2) { width: 14%; }
+.dshn table.api th:nth-child(3), .dshn table.api td:nth-child(3) { width: 58%; }
+/* Аудит: когда, что, узел, режим, команда — команде больше половины ширины. */
+.dshn table.audit th:nth-child(1), .dshn table.audit td:nth-child(1) { width: 10%; white-space: nowrap; }
+.dshn table.audit th:nth-child(2), .dshn table.audit td:nth-child(2) { width: 16%; }
+.dshn table.audit th:nth-child(3), .dshn table.audit td:nth-child(3) { width: 14%; }
+.dshn table.audit th:nth-child(4), .dshn table.audit td:nth-child(4) { width: 9%; }
+.dshn table.audit th:nth-child(5), .dshn table.audit td:nth-child(5) { width: 51%; }
+/* Общие настройки: подпись и значение. */
+.dshn table.settings th:nth-child(1), .dshn table.settings td:nth-child(1) { width: 42%; }
+.dshn table.settings th:nth-child(2), .dshn table.settings td:nth-child(2) { width: 58%; }
+/* Текущие соединения: узел, статус, поколение, давность, счётчики, вход, выход. */
+.dshn table.conn th:nth-child(1), .dshn table.conn td:nth-child(1) { width: 18%; }
+.dshn table.conn th:nth-child(2), .dshn table.conn td:nth-child(2) { width: 10%; }
+.dshn table.conn th:nth-child(3), .dshn table.conn td:nth-child(3) { width: 11%; }
+.dshn table.conn th:nth-child(4), .dshn table.conn td:nth-child(4) { width: 11%; }
+.dshn table.conn th:nth-child(5), .dshn table.conn td:nth-child(5) { width: 10%; }
+.dshn table.conn th:nth-child(6), .dshn table.conn td:nth-child(6) { width: 20%; }
+.dshn table.conn th:nth-child(7), .dshn table.conn td:nth-child(7) { width: 20%; }
+/* Заявки на подключение (name, id, ip, ожидание, кнопки): свои доли, имя переносится. */
 .dshn table.pending th:nth-child(1), .dshn table.pending td:nth-child(1) { width: 22%; white-space: normal; }
-.dshn table.pending td:first-child:not([colspan]), .dshn table.pending th:first-child { width: 22%; white-space: normal; }
 .dshn table.pending th:nth-child(2), .dshn table.pending td:nth-child(2) { width: 12%; }
 .dshn table.pending th:nth-child(3), .dshn table.pending td:nth-child(3) { width: 18%; }
 .dshn table.pending th:nth-child(4), .dshn table.pending td:nth-child(4) { width: 12%; }
@@ -803,7 +824,7 @@ function NodesPanel () {
       h('h3', { key: 'h' }, `${t('nodes.title')} (${nodes.length})`),
       nodes.length === 0
         ? h('div', { key: 'e', className: 'empty' }, t('nodes.none'))
-        : h('table', { key: 't' }, [
+        : h('table', { key: 't', className: 'nodes' }, [
           h('thead', { key: 'head' }, h('tr', null, [
             h('th', { key: 'i' }, 'id'), h('th', { key: 'n' }, t('nodes.name')),
             h('th', { key: 'a' }, 'API'), h('th', { key: 'd' }, t('nodes.access')), h('th', { key: 'x' }, ''),
@@ -879,7 +900,7 @@ function NodesPanel () {
       h('h3', { key: 'h' }, t('api.title')),
       catalog.length === 0
         ? h('div', { key: 'e', className: 'empty' }, t('api.empty'))
-        : h('table', { key: 't' }, [
+        : h('table', { key: 't', className: 'api' }, [
           h('thead', { key: 'h' }, h('tr', null, [
             h('th', { key: 'n' }, t('api.name')),
             h('th', { key: 'v' }, t('api.version')),
@@ -917,7 +938,7 @@ function NodesPanel () {
       h('h3', { key: 'h' }, t('audit.title')),
       audit.length === 0
         ? h('div', { key: 'e', className: 'empty' }, t('audit.empty'))
-        : h('table', { key: 't' }, [
+        : h('table', { key: 't', className: 'audit' }, [
           h('thead', { key: 'head' }, h('tr', null, [
             h('th', { key: 'w' }, t('audit.when')), h('th', { key: 'k' }, t('audit.what')),
             h('th', { key: 'n' }, t('audit.node')), h('th', { key: 'm' }, t('audit.mode')), h('th', { key: 'c' }, t('audit.command')),
@@ -955,7 +976,7 @@ function NodesPanel () {
       h('div', { key: 'note', className: 'muted' },
         t('settings.note')),
       settings
-        ? h('table', { key: 't' }, [
+        ? h('table', { key: 't', className: 'settings' }, [
           h('tbody', { key: 'b' }, [
             row(t('settings.selfSession'), t('settings.selfAlways')),
             row(t('settings.selfExtra'),
@@ -978,7 +999,7 @@ function NodesPanel () {
       h('div', { key: 'note', className: 'muted', style: { fontSize: 12, marginBottom: 6 } }, t('conn.note')),
       nodes.length === 0
         ? h('div', { key: 'e', className: 'empty' }, t('conn.empty'))
-        : h('table', { key: 't' }, [
+        : h('table', { key: 't', className: 'conn' }, [
           h('thead', { key: 'head' }, h('tr', null, [
             h('th', { key: 'n' }, t('conn.node')),
             h('th', { key: 'o' }, t('conn.online')),
