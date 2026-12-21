@@ -241,6 +241,9 @@ export function apply (ctx, config) {
     // сервис сессий: из него берётся заголовок беседы для вопроса о правах. Не объявлен в
     // inject, поэтому через get, и отсутствие сервиса — не ошибка (вопросе просто без темы)
     sessions: typeof ctx.get === 'function' ? ctx.get('sessions') : null,
+    // presence по сокету знает точнее, чем время последней связи: растянутый пинг
+    // молчит дольше aliveTimeoutSeconds, а канал при этом открыт
+    presence,
     // каталог сессии: им пользуется копирование как умолчанием для `self`
     sessionDir: async (execution) => {
       try {

@@ -316,3 +316,16 @@ test('timing rule stores only what was requested', async () => {
   assert.equal('clockSkewMs' in payload, false, 'не просили — не кладём')
   assert.equal('durationMs' in payload, false, 'кладём под именем из retNames, а не под канонным')
 })
+
+test('nodes_list trusts the open socket over a stale last_seen', async () => {
+  const node = store.createNode({ name: 'sleepy-presence-test' }).node
+  store.db.prepare('UPDATE node SET last_seen = ? WHERE id = ?').run(Date.now() - 3600_000, node.id)
+  // the stretched-ping case: the channel is open, the timestamp is old
+  const local = createTools({
+    store, queue, config: { aliveTimeoutSeconds: 60 }, epoch: queue.epoch,
+    presence: { online: (id) => id === node.id },
+  })
+  const value = await local.find((tool) => tool.name === 'nodes_list').execute({}, {})
+  const row = value.nodes.find((entry) => entry.id === node.id)
+  assert.equal(row.online, true)
+})

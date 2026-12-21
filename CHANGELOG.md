@@ -15,6 +15,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the time was cut by the status. Each table now has its own class (`.nodes`, `.api`,
   `.audit`, `.settings`, `.conn`, `.pending`) and its own column widths.
 
+## [0.4.25] - 2026-12-21
+### Fixed
+- **Nodes with an open socket were shown offline.** `nodes_list`, the approval-target check and the
+  API catalog still compared `last_seen` with `aliveTimeoutSeconds`; with a stretched ping (or simply
+  no commands for a minute) the timestamp goes stale while the WebSocket is alive. They now ask the
+  socket presence first and only fall back to `last_seen` when there is no presence source.
+
 ## [0.4.23] - 2026-12-18
 ### Fixed
 - **The pending enrollments table in the admin panel was unreadable.** It shared the column
