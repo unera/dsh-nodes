@@ -55,7 +55,7 @@ a real counter); handlers other than announce only check it, announce remembers 
 | `announce` with the current `epoch` | accepted |
 | `announce` with `epoch: null` | the client lost its state: every `processing` command of that node is closed as `node_restarted`, then the announce proceeds |
 | `announce` or `commands` with a different `epoch` | `409 epoch-mismatch`, nothing is written and nothing is handed out |
-| `announce` or `commands` with a lower `client_epoch` | `409 client-epoch-stale` |
+| `announce` or `commands` with a lower `client_epoch` | `409 client-epoch-stale`, the body carries the known `client_epoch` so the client can raise its counter and announce again |
 | `announce` with a higher `client_epoch` | remembered before any refusal: even a refused announce (wrong `epoch`, bad declaration) keeps the higher counter and resets the node counters |
 | `state` frame with a wrong or missing `epoch` | socket closed with `4409`, reason `epoch` |
 | `state` frame with a lower `client_epoch` | socket closed with `4001`, reason `client-epoch` |

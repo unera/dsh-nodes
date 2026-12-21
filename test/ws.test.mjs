@@ -423,6 +423,7 @@ t('announce with a stale client epoch is refused with 409 client-epoch-stale', a
   const answer = await announce(token, { client_epoch: 4 })
   assert.equal(answer.status, 409)
   assert.equal(answer.body.code, 'client-epoch-stale')
+  assert.equal(answer.body.client_epoch, 5)
   assert.equal(store.clientEpoch(node.id), 5, 'известное поколение остаётся прежним')
 })
 
@@ -454,6 +455,7 @@ t('commands with a stale client epoch answer 409 client-epoch-stale', async () =
   const answer = await http('GET', `/v1/commands?limit=5&epoch=${queue.epoch}&client_epoch=5`, token)
   assert.equal(answer.status, 409)
   assert.equal(answer.body.code, 'client-epoch-stale')
+  assert.equal(answer.body.client_epoch, 6)
 })
 
 t('approver=local survives over announce: presence fields live there now', async () => {

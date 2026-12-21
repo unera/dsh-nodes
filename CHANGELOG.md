@@ -15,6 +15,13 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the time was cut by the status. Each table now has its own class (`.nodes`, `.api`,
   `.audit`, `.settings`, `.conn`, `.pending`) and its own column widths.
 
+## [0.4.26] - 2026-12-21
+### Added
+- `409 client-epoch-stale` (announce and commands) now carries the server-known `client_epoch` in the
+  response body. A client that lost its own counter (for example after switching from the JS client
+  with `state.sqlite` to the C client with `state.json`) can adopt the server's number, increment it
+  and announce again instead of giving up.
+
 ## [0.4.25] - 2026-12-21
 ### Fixed
 - **Nodes with an open socket were shown offline.** `nodes_list`, the approval-target check and the
